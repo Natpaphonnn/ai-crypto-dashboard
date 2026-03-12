@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quant Dashboard — SOL/USDT</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d29;
+  --surface2: #242736;
+  --border: #2d3045;
+  --text: #e4e6f0;
+  --text2: #9ea2b8;
+  --accent: #6c5ce7;
+  --green: #00b894;
+  --red: #e17055;
+  --yellow: #fdcb6e;
+  --blue: #74b9ff;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; line-height:1.5; }
+.container { max-width:1280px; margin:0 auto; padding:16px; }
+header { display:flex; justify-content:space-between; align-items:center; padding:16px 0; border-bottom:1px solid var(--border); margin-bottom:16px; flex-wrap:wrap; gap:8px; }
+header h1 { font-size:1.3rem; }
+header .meta { color:var(--text2); font-size:0.85rem; }
+
+/* Score banner */
+.score-banner { display:grid; grid-template-columns:auto 1fr auto; gap:24px; align-items:center; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px 24px; margin-bottom:20px; }
+.score-ring { position:relative; width:100px; height:100px; }
+.score-ring canvas { width:100px!important; height:100px!important; }
+.score-value { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+.score-value .num { font-size:1.8rem; font-weight:700; }
+.score-value .label { font-size:0.7rem; color:var(--text2); }
+.checks { display:flex; flex-wrap:wrap; gap:8px; }
+.check { font-size:0.82rem; padding:4px 10px; border-radius:6px; background:var(--surface2); }
+.check.PASS { border-left:3px solid var(--green); }
+.check.WARN { border-left:3px solid var(--yellow); }
+.check.FAIL { border-left:3px solid var(--red); }
+.verdict { font-size:1.2rem; font-weight:700; text-align:right; white-space:nowrap; }
+.verdict-strong { color:var(--green); }
+.verdict-moderate { color:var(--yellow); }
+.verdict-weak { color:var(--red); }
+
+/* Tabs */
+.tabs { display:flex; gap:4px; border-bottom:2px solid var(--border); margin-bottom:16px; overflow-x:auto; }
+.tab { padding:8px 16px; cursor:pointer; color:var(--text2); border-bottom:2px solid transparent; margin-bottom:-2px; white-space:nowrap; font-size:0.9rem; transition:color .2s; }
+.tab:hover { color:var(--text); }
+.tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+.tab-content { display:none; }
+.tab-content.active { display:block; }
+
+/* Cards */
+.card-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; }
+.card .card-label { font-size:0.75rem; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; }
+.card .card-value { font-size:1.4rem; font-weight:600; }
+.card .card-sub { font-size:0.78rem; color:var(--text2); margin-top:2px; }
+
+/* Chart container */
+.chart-box { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:16px; }
+.chart-box h3 { font-size:0.95rem; margin-bottom:12px; color:var(--text2); }
+.chart-box canvas { width:100%!important; max-height:350px; }
+
+/* Table */
+.table-wrap { overflow-x:auto; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+th { background:var(--surface2); padding:10px 12px; text-align:left; color:var(--text2); cursor:pointer; white-space:nowrap; position:sticky; top:0; }
+th:hover { color:var(--text); }
+td { padding:8px 12px; border-top:1px solid var(--border); white-space:nowrap; }
+tr:hover td { background:var(--surface2); }
+.pnl-pos { color:var(--green); }
+.pnl-neg { color:var(--red); }
+
+/* Badge */
+.badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:0.75rem; font-weight:600; }
+.badge-green { background:rgba(0,184,148,0.15); color:var(--green); }
+.badge-red { background:rgba(225,112,85,0.15); color:var(--red); }
+.badge-yellow { background:rgba(253,203,110,0.15); color:var(--yellow); }
+
+/* Gauge */
+.gauge-wrap { display:flex; align-items:center; gap:16px; margin-bottom:16px; }
+.gauge-bar { flex:1; height:24px; background:var(--surface2); border-radius:12px; overflow:hidden; position:relative; }
+.gauge-fill { height:100%; border-radius:12px; transition:width .5s; }
+.gauge-label { font-size:0.85rem; white-space:nowrap; min-width:80px; }
+
+/* Responsive */
+@media(max-width:768px) {
+  .score-banner { grid-template-columns:1fr; text-align:center; }
+  .checks { justify-content:center; }
+  .verdict { text-align:center; }
+  .card-grid { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <h1>Quant Dashboard</h1>
+  <div class="meta">SOL/USDT | 1h | 365 days | 57 trades | 2026-03-12T14:41:33</div>
+</header>
+
+<!-- Score Banner (always visible) -->
+<div class="score-banner">
+  <div class="score-ring"><canvas id="scoreRing"></canvas><div class="score-value"><div class="num" id="scoreNum"></div><div class="label">/ 100</div></div></div>
+  <div class="checks" id="checksWrap"></div>
+  <div class="verdict" id="verdictBadge"></div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs" id="tabBar">
+  <div class="tab active" data-tab="monte-carlo">Monte Carlo</div>
+  <div class="tab" data-tab="walk-forward">Walk-Forward</div>
+  <div class="tab" data-tab="risk">Risk Metrics</div>
+  <div class="tab" data-tab="regime">Regime Analysis</div>
+  <div class="tab" data-tab="strategy">Strategy Breakdown</div>
+  <div class="tab" data-tab="trades">Trade History</div>
+</div>
+
+<!-- Tab: Monte Carlo -->
+<div class="tab-content active" id="tab-monte-carlo">
+  <div class="card-grid" id="mcCards"></div>
+  <div class="gauge-wrap">
+    <div class="gauge-label">p-value</div>
+    <div class="gauge-bar"><div class="gauge-fill" id="mcGauge"></div></div>
+    <div id="mcPval" class="gauge-label" style="text-align:right"></div>
+  </div>
+  <div class="chart-box"><h3>Monte Carlo Statistics</h3><div class="card-grid" id="mcStats"></div></div>
+</div>
+
+<!-- Tab: Walk-Forward -->
+<div class="tab-content" id="tab-walk-forward">
+  <div class="card-grid" id="wfCards"></div>
+  <div class="chart-box"><h3>Train vs Test PnL per Window</h3><canvas id="wfBarChart"></canvas></div>
+  <div class="chart-box"><h3>Cumulative OOS Equity</h3><canvas id="wfEquityChart"></canvas></div>
+</div>
+
+<!-- Tab: Risk Metrics -->
+<div class="tab-content" id="tab-risk">
+  <div class="card-grid" id="riskCards"></div>
+  <div class="chart-box"><h3>Risk Metrics Overview</h3><canvas id="riskBarChart"></canvas></div>
+</div>
+
+<!-- Tab: Regime Analysis -->
+<div class="tab-content" id="tab-regime">
+  <div class="card-grid" id="regimeCards"></div>
+  <div class="chart-box"><h3>PnL by Regime</h3><canvas id="regimeBarChart"></canvas></div>
+  <div class="table-wrap"><table id="regimeTable"><thead><tr><th>Regime</th><th>Trades</th><th>Total PnL</th><th>Win Rate</th><th>Avg PnL</th></tr></thead><tbody></tbody></table></div>
+</div>
+
+<!-- Tab: Strategy Breakdown -->
+<div class="tab-content" id="tab-strategy">
+  <div class="card-grid" id="stratCards"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div class="chart-box"><h3>Trade Distribution</h3><canvas id="stratDoughnut"></canvas></div>
+    <div class="chart-box"><h3>Exit Reasons</h3><canvas id="exitBarChart"></canvas></div>
+  </div>
+  <div class="chart-box"><h3>Cumulative PnL</h3><canvas id="cumPnlChart"></canvas></div>
+</div>
+
+<!-- Tab: Trade History -->
+<div class="tab-content" id="tab-trades">
+  <div class="table-wrap" style="max-height:600px;overflow-y:auto"><table id="tradeTable"><thead><tr>
+    <th data-col="strategy">Strategy</th><th data-col="entry_time">Entry</th><th data-col="exit_time">Exit</th>
+    <th data-col="entry_price">Entry $</th><th data-col="exit_price">Exit $</th>
+    <th data-col="net_pnl">Net PnL</th><th data-col="pnl_pct">PnL %</th>
+    <th data-col="exit_reason">Exit Reason</th><th data-col="confidence">Confidence</th>
+  </tr></thead><tbody></tbody></table></div>
+</div>
+</div>
+
+<script>
+const D = {"symbol": "SOL/USDT", "timeframe": "1h", "days": 365, "total_trades": 57, "timestamp": "2026-03-12T14:41:33.200138", "score": {"score": 70, "max_score": 100, "pct": 70.0, "verdict": "MODERATE EDGE", "verdict_class": "verdict-moderate", "checks": [["Monte Carlo", "FAIL", "p = 0.8340 (not significant)"], ["Walk-Forward", "PASS", "79% windows profitable"], ["OOS Retention", "PASS", "57% performance retained"], ["Max Drawdown", "PASS", "0.9%"], ["Sortino Ratio", "PASS", "18.08"]]}, "monte_carlo": {"original_pnl": 4.318963576106085, "original_sharpe": 4.024652123647678, "p_value_pnl": 0.834, "p_value_sharpe": 0.913, "confidence_level": "LOW (not significant)", "n_simulations": 1000, "pnl_percentile": 16.6, "sharpe_percentile": 8.7, "z_score": -0.8284574812357671, "mean_simulated_pnl": 4.318963576106086, "std_simulated_pnl": 1.0720869082807672e-15, "is_significant_95": false, "is_significant_99": false}, "walk_forward": {"overall_pnl": 7.475834020481913, "overall_sharpe": 2.11, "consistency_score": 78.9, "profitable_windows": 15, "total_windows": 19, "avg_window_pnl": 0.3935, "std_window_pnl": 0.6466, "worst_window_pnl": -0.7107, "best_window_pnl": 2.1982, "degradation_ratio": 0.57, "windows": [{"window_id": 1, "train_start": "2025-03-12", "train_end": "2025-05-11", "test_end": "2025-06-10", "train_pnl": -0.2125, "test_pnl": 2.1982, "test_trades": 11, "test_sharpe": 11.5, "profitable": "True"}, {"window_id": 2, "train_start": "2025-03-27", "train_end": "2025-05-26", "test_end": "2025-06-25", "train_pnl": 1.4253, "test_pnl": 0.7319, "test_trades": 10, "test_sharpe": 4.82, "profitable": "True"}, {"window_id": 3, "train_start": "2025-04-11", "train_end": "2025-06-10", "test_end": "2025-07-10", "train_pnl": 2.3043, "test_pnl": 0.5078, "test_trades": 5, "test_sharpe": 6.21, "profitable": "True"}, {"window_id": 4, "train_start": "2025-04-26", "train_end": "2025-06-25", "test_end": "2025-07-25", "train_pnl": 2.0558, "test_pnl": 0.6891, "test_trades": 5, "test_sharpe": 7.66, "profitable": "True"}, {"window_id": 5, "train_start": "2025-05-11", "train_end": "2025-07-10", "test_end": "2025-08-09", "train_pnl": 1.1902, "test_pnl": 0.0342, "test_trades": 3, "test_sharpe": 0.59, "profitable": "True"}, {"window_id": 6, "train_start": "2025-05-26", "train_end": "2025-07-25", "test_end": "2025-08-24", "train_pnl": 0.8916, "test_pnl": 0.1667, "test_trades": 2, "test_sharpe": 4.4, "profitable": "True"}, {"window_id": 7, "train_start": "2025-06-10", "train_end": "2025-08-09", "test_end": "2025-09-08", "train_pnl": 0.2551, "test_pnl": 0.4824, "test_trades": 3, "test_sharpe": 9.53, "profitable": "True"}, {"window_id": 8, "train_start": "2025-06-25", "train_end": "2025-08-24", "test_end": "2025-09-23", "train_pnl": 0.1991, "test_pnl": 0.315, "test_trades": 4, "test_sharpe": 4.55, "profitable": "True"}, {"window_id": 9, "train_start": "2025-07-10", "train_end": "2025-09-08", "test_end": "2025-10-08", "train_pnl": 0.078, "test_pnl": 0.3734, "test_trades": 6, "test_sharpe": 3.9, "profitable": "True"}, {"window_id": 10, "train_start": "2025-07-25", "train_end": "2025-09-23", "test_end": "2025-10-23", "train_pnl": 0.4801, "test_pnl": -0.0198, "test_trades": 7, "test_sharpe": -0.14, "profitable": "False"}, {"window_id": 11, "train_start": "2025-08-09", "train_end": "2025-10-08", "test_end": "2025-11-07", "train_pnl": 0.6896, "test_pnl": -0.3951, "test_trades": 4, "test_sharpe": -4.27, "profitable": "False"}, {"window_id": 12, "train_start": "2025-08-24", "train_end": "2025-10-23", "test_end": "2025-11-22", "train_pnl": -0.0208, "test_pnl": 0.7835, "test_trades": 2, "test_sharpe": 165.12, "profitable": "True"}, {"window_id": 13, "train_start": "2025-09-08", "train_end": "2025-11-07", "test_end": "2025-12-07", "train_pnl": -0.1945, "test_pnl": 1.1335, "test_trades": 4, "test_sharpe": 24.96, "profitable": "True"}, {"window_id": 14, "train_start": "2025-09-23", "train_end": "2025-11-22", "test_end": "2025-12-22", "train_pnl": 0.2127, "test_pnl": 1.1354, "test_trades": 6, "test_sharpe": 10.74, "profitable": "True"}, {"window_id": 15, "train_start": "2025-10-08", "train_end": "2025-12-07", "test_end": "2026-01-06", "train_pnl": 1.1357, "test_pnl": 0.3087, "test_trades": 5, "test_sharpe": 3.14, "profitable": "True"}, {"window_id": 16, "train_start": "2025-10-23", "train_end": "2025-12-22", "test_end": "2026-01-21", "train_pnl": 1.9256, "test_pnl": -0.7107, "test_trades": 4, "test_sharpe": -8117.06, "profitable": "False"}, {"window_id": 17, "train_start": "2025-11-07", "train_end": "2026-01-06", "test_end": "2026-02-05", "train_pnl": 1.3883, "test_pnl": -0.5307, "test_trades": 3, "test_sharpe": -11114.74, "profitable": "False"}, {"window_id": 18, "train_start": "2025-11-22", "train_end": "2026-01-21", "test_end": "2026-02-20", "train_pnl": 0.0533, "test_pnl": 0.0325, "test_trades": 4, "test_sharpe": 0.47, "profitable": "True"}, {"window_id": 19, "train_start": "2025-12-07", "train_end": "2026-02-05", "test_end": "2026-03-07", "train_pnl": -0.6972, "test_pnl": 0.24, "test_trades": 6, "test_sharpe": 2.13, "profitable": "True"}]}, "risk_metrics": {"var_95": -0.2488, "var_99": -0.3423, "cvar_95": -0.3165, "cvar_99": -0.4045, "kelly_fraction": 0.2, "optimal_position_pct": 10.0, "max_drawdown": 0.91, "avg_drawdown": 0.32, "max_drawdown_duration": 14, "calmar_ratio": 21.09, "sortino_ratio": 18.08, "omega_ratio": 1.73}, "regime_analysis": {"regime_breakdown": {"LOW_VOLATILITY": {"trades": 16, "total_pnl": -0.5099, "win_rate": 31.2, "avg_pnl": -0.0319, "strategies_used": ["Mean Reversion", "Trend Following"]}, "MILD_DOWNTREND": {"trades": 23, "total_pnl": 1.46, "win_rate": 47.8, "avg_pnl": 0.0635, "strategies_used": ["Mean Reversion"]}, "STRONG_DOWNTREND": {"trades": 8, "total_pnl": 0.2469, "win_rate": 37.5, "avg_pnl": 0.0309, "strategies_used": ["Mean Reversion"]}, "SIDEWAYS": {"trades": 7, "total_pnl": 2.7573, "win_rate": 85.7, "avg_pnl": 0.3939, "strategies_used": ["Mean Reversion"]}, "STRONG_UPTREND": {"trades": 3, "total_pnl": 0.3646, "win_rate": 66.7, "avg_pnl": 0.1215, "strategies_used": ["Trend Following"]}}, "best_regime": "SIDEWAYS", "worst_regime": "LOW_VOLATILITY", "total_regimes_seen": 5}, "strategy_breakdown": {"Mean Reversion": {"trades": 53, "wins": 25, "total_pnl": 3.9696, "win_rate": 47.2}, "Trend Following": {"trades": 4, "wins": 2, "total_pnl": 0.3493, "win_rate": 50.0}}, "exit_reasons": {"STOP_LOSS": 30, "TAKE_PROFIT": 27}, "cumulative_pnl": [-0.203, -0.4087, -0.1353, -0.3115, -0.4858, -0.2125, 0.3069, 0.6623, 1.2863, 1.1093, 1.4189, 1.2417, 1.5196, 1.7984, 1.6205, 1.6052, 1.9856, 2.2656, 2.0869, 1.8389, 2.1933, 2.4918, 2.9395, 2.7435, 2.5265, 2.9168, 2.6959, 3.0198, 2.8011, 3.1991, 3.0187, 3.3015, 3.5852, 3.4041, 3.1524, 3.6963, 3.2918, 2.9984, 3.3632, 3.8055, 4.1942, 4.4803, 4.9964, 4.8129, 4.5912, 4.9817, 4.7982, 4.615, 4.4322, 4.2497, 4.7373, 4.7216, 4.4983, 4.2836, 4.0456, 4.5016, 4.319], "trades": [{"strategy": "Mean Reversion", "entry_time": "2025-03-28 04:00:00", "exit_time": "2025-03-28 07:00:00", "entry_price": 134.34714, "exit_price": 131.8863955998214, "net_pnl": -0.20297997678092777, "pnl_pct": -2.0297997678092776, "exit_reason": "STOP_LOSS", "confidence": 83.0}, {"strategy": "Mean Reversion", "entry_time": "2025-03-28 07:00:00", "exit_time": "2025-03-28 14:00:00", "entry_price": 131.68581, "exit_price": 129.2317534063393, "net_pnl": -0.20575210823044834, "pnl_pct": -2.0617059325276186, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-04-02 05:00:00", "exit_time": "2025-04-02 13:00:00", "entry_price": 123.81187499999999, "exit_price": 127.462468134375, "net_pnl": 0.27343295501090015, "pnl_pct": 2.745551500000012, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-04-06 13:00:00", "exit_time": "2025-04-06 17:00:00", "entry_price": 114.75735, "exit_price": 112.95997176, "net_pnl": -0.17622885375823522, "pnl_pct": -1.7646761290322586, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-04 04:00:00", "exit_time": "2025-05-05 01:00:00", "entry_price": 145.51272, "exit_price": 143.2583641854, "net_pnl": -0.17422561730913824, "pnl_pct": -1.747700749999993, "exit_reason": "STOP_LOSS", "confidence": 78.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-06 11:00:00", "exit_time": "2025-05-06 23:00:00", "entry_price": 142.64128499999998, "exit_price": 146.847063288225, "net_pnl": 0.2732214884719592, "pnl_pct": 2.7455515000000137, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-13 03:00:00", "exit_time": "2025-05-13 15:00:00", "entry_price": 167.053485, "exit_price": 176.09209883410713, "net_pnl": 0.519413742724411, "pnl_pct": 5.2052001490858055, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-17 00:00:00", "exit_time": "2025-05-18 14:00:00", "entry_price": 166.91341500000001, "exit_price": 173.16852813642862, "net_pnl": 0.355464738256105, "pnl_pct": 3.543772196675849, "exit_reason": "TAKE_PROFIT", "confidence": 82.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-19 06:00:00", "exit_time": "2025-05-20 01:00:00", "entry_price": 159.73982999999998, "exit_price": 169.9713860785714, "net_pnl": 0.6239789645664867, "pnl_pct": 6.198732565630538, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-25 00:00:00", "exit_time": "2025-05-25 15:00:00", "entry_price": 172.396155, "exit_price": 169.72530756866252, "net_pnl": -0.17701818674914144, "pnl_pct": -1.7477007499999875, "exit_reason": "STOP_LOSS", "confidence": 79.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-27 01:00:00", "exit_time": "2025-05-27 13:00:00", "entry_price": 172.176045, "exit_price": 177.79852697892855, "net_pnl": 0.30962470466776937, "pnl_pct": 3.062276989199998, "exit_reason": "TAKE_PROFIT", "confidence": 79.0}, {"strategy": "Mean Reversion", "entry_time": "2025-05-29 16:00:00", "exit_time": "2025-05-30 00:00:00", "entry_price": 168.46418999999997, "exit_price": 165.854258536425, "net_pnl": -0.17724994325996282, "pnl_pct": -1.7477007499999888, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-06-01 09:00:00", "exit_time": "2025-06-01 16:00:00", "entry_price": 151.59576, "exit_price": 156.06556098360002, "net_pnl": 0.27796425162396154, "pnl_pct": 2.7455515000000057, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-06-02 13:00:00", "exit_time": "2025-06-02 23:00:00", "entry_price": 152.31612, "exit_price": 156.80716079820004, "net_pnl": 0.27872741679195556, "pnl_pct": 2.7455515000000204, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-06-04 23:00:00", "exit_time": "2025-06-05 13:00:00", "entry_price": 153.33662999999999, "exit_price": 150.961062259725, "net_pnl": -0.17791309384759954, "pnl_pct": -1.7477007499999926, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Trend Following", "entry_time": "2025-06-07 04:00:00", "exit_time": "2025-06-09 05:00:00", "entry_price": 149.83487999999997, "exit_price": 149.90972252255997, "net_pnl": -0.01525322603735161, "pnl_pct": -0.15009994999999704, "exit_reason": "STOP_LOSS", "confidence": 89.10349940814694}, {"strategy": "Trend Following", "entry_time": "2025-06-09 09:00:00", "exit_time": "2025-06-09 21:00:00", "entry_price": 153.49670999999998, "exit_price": 159.5567601108, "net_pnl": 0.3804151794377707, "pnl_pct": 3.7440520000000226, "exit_reason": "TAKE_PROFIT", "confidence": 75.60167238331958}, {"strategy": "Mean Reversion", "entry_time": "2025-06-19 14:00:00", "exit_time": "2025-06-20 00:00:00", "entry_price": 143.23157999999998, "exit_price": 147.4547631363, "net_pnl": 0.280006778656437, "pnl_pct": 2.7455515000000066, "exit_reason": "TAKE_PROFIT", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-06-21 19:00:00", "exit_time": "2025-06-21 21:00:00", "entry_price": 137.34864, "exit_price": 135.22076619479998, "net_pnl": -0.17872971687694122, "pnl_pct": -1.747700750000008, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-06-21 22:00:00", "exit_time": "2025-06-22 13:00:00", "entry_price": 134.26709999999997, "exit_price": 131.2706814680357, "net_pnl": -0.248015341311563, "pnl_pct": -2.4294531671811765, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-06-26 22:00:00", "exit_time": "2025-06-27 16:00:00", "entry_price": 139.099515, "exit_price": 144.2242496582143, "net_pnl": 0.3544540634384521, "pnl_pct": 3.48053758027559, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-07-04 15:00:00", "exit_time": "2025-07-06 13:00:00", "entry_price": 146.643285, "exit_price": 151.22424790821427, "net_pnl": 0.29848200298770183, "pnl_pct": 2.9207579299018436, "exit_reason": "TAKE_PROFIT", "confidence": 78.0}, {"strategy": "Mean Reversion", "entry_time": "2025-07-18 20:00:00", "exit_time": "2025-07-20 19:00:00", "entry_price": 175.417665, "exit_price": 183.43852556892858, "net_pnl": 0.4476702932345132, "pnl_pct": 4.367863623289966, "exit_reason": "TAKE_PROFIT", "confidence": 81.0}, {"strategy": "Mean Reversion", "entry_time": "2025-07-23 12:00:00", "exit_time": "2025-07-23 13:00:00", "entry_price": 194.26708499999998, "exit_price": 190.95352369017857, "net_pnl": -0.19599343152767887, "pnl_pct": -1.9039673748703176, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-07-23 13:00:00", "exit_time": "2025-07-23 20:00:00", "entry_price": 189.27459, "exit_price": 185.65173930133932, "net_pnl": -0.21701042512659224, "pnl_pct": -2.112157277932558, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-08-15 15:00:00", "exit_time": "2025-08-17 04:00:00", "entry_price": 185.642775, "exit_price": 193.08852315642858, "net_pnl": 0.3902960455309621, "pnl_pct": 3.8067826007622165, "exit_reason": "TAKE_PROFIT", "confidence": 78.0}, {"strategy": "Mean Reversion", "entry_time": "2025-08-18 03:00:00", "exit_time": "2025-08-19 03:00:00", "entry_price": 182.76133499999997, "exit_price": 179.20066948553568, "net_pnl": -0.22089147247626534, "pnl_pct": -2.1463114826502148, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-09-01 21:00:00", "exit_time": "2025-09-02 02:00:00", "entry_price": 195.15752999999998, "exit_price": 201.70923528696432, "net_pnl": 0.32388021480563167, "pnl_pct": 3.1537796782308996, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-09-15 07:00:00", "exit_time": "2025-09-15 08:00:00", "entry_price": 238.09899, "exit_price": 233.5163701923214, "net_pnl": -0.2186847377357676, "pnl_pct": -2.122745320285023, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-09-15 08:00:00", "exit_time": "2025-09-17 22:00:00", "entry_price": 232.18603499999998, "exit_price": 241.64851101642859, "net_pnl": 0.3979748873344389, "pnl_pct": 3.8713101200992486, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-09-21 16:00:00", "exit_time": "2025-09-22 00:00:00", "entry_price": 237.15851999999998, "exit_price": 233.48434162889998, "net_pnl": -0.1803610773515199, "pnl_pct": -1.7477007499999992, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-09-28 11:00:00", "exit_time": "2025-09-28 18:00:00", "entry_price": 199.95993, "exit_price": 205.85574853605002, "net_pnl": 0.28284314773843156, "pnl_pct": 2.745551500000001, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-09-30 09:00:00", "exit_time": "2025-10-01 08:00:00", "entry_price": 205.99294499999996, "exit_price": 212.06664698332497, "net_pnl": 0.28361970816696996, "pnl_pct": 2.745551500000005, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-10-07 08:00:00", "exit_time": "2025-10-07 13:00:00", "entry_price": 230.125005, "exit_price": 226.5597933600375, "net_pnl": -0.18103586771947427, "pnl_pct": -1.7477007499999937, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-10-10 18:00:00", "exit_time": "2025-10-10 20:00:00", "entry_price": 207.573735, "exit_price": 202.93137783857142, "net_pnl": -0.25171142913884553, "pnl_pct": -2.434249340007853, "exit_reason": "STOP_LOSS", "confidence": 76.0}, {"strategy": "Mean Reversion", "entry_time": "2025-10-12 00:00:00", "exit_time": "2025-10-12 12:00:00", "entry_price": 173.38665, "exit_price": 182.88495427875003, "net_pnl": 0.5438842945737913, "pnl_pct": 5.272627779861527, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Trend Following", "entry_time": "2025-10-14 17:00:00", "exit_time": "2025-10-15 19:00:00", "entry_price": 201.86087999999998, "exit_price": 194.3831656899107, "net_pnl": -0.40448666962298474, "pnl_pct": -3.900685638435339, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-10-15 19:00:00", "exit_time": "2025-10-16 09:00:00", "entry_price": 194.90740499999998, "exit_price": 189.75495256124998, "net_pnl": -0.293441200960827, "pnl_pct": -2.840895037472411, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-11-16 17:00:00", "exit_time": "2025-11-17 06:00:00", "entry_price": 135.897915, "exit_price": 140.98782189589286, "net_pnl": 0.36478362909050277, "pnl_pct": 3.5416445932941345, "exit_reason": "TAKE_PROFIT", "confidence": 78.0}, {"strategy": "Mean Reversion", "entry_time": "2025-11-19 16:00:00", "exit_time": "2025-11-20 01:00:00", "entry_price": 133.45669499999997, "exit_price": 139.4413937110714, "net_pnl": 0.44238300635260214, "pnl_pct": 4.279890658434464, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Trend Following", "entry_time": "2025-11-25 18:00:00", "exit_time": "2025-11-26 18:00:00", "entry_price": 136.40816999999998, "exit_price": 141.79356455159999, "net_pnl": 0.3886533364193613, "pnl_pct": 3.7440520000000013, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-12-07 14:00:00", "exit_time": "2025-12-07 15:00:00", "entry_price": 128.22408, "exit_price": 132.0047669988, "net_pnl": 0.2860705214384444, "pnl_pct": 2.7455515000000066, "exit_reason": "TAKE_PROFIT", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-12-11 02:00:00", "exit_time": "2025-12-11 21:00:00", "entry_price": 130.84538999999998, "exit_price": 137.57710846285713, "net_pnl": 0.5160952649364706, "pnl_pct": 4.939643623970466, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-12-14 14:00:00", "exit_time": "2025-12-14 23:00:00", "entry_price": 130.96545, "exit_price": 128.936467765875, "net_pnl": -0.1835022140790314, "pnl_pct": -1.747700750000008, "exit_reason": "STOP_LOSS", "confidence": 89.0}, {"strategy": "Mean Reversion", "entry_time": "2025-12-15 15:00:00", "exit_time": "2025-12-15 17:00:00", "entry_price": 126.95344499999999, "exit_price": 124.51996886999999, "net_pnl": -0.2216696286054901, "pnl_pct": -2.1149087713767853, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2025-12-15 17:00:00", "exit_time": "2025-12-16 15:00:00", "entry_price": 125.00246999999999, "exit_price": 129.9242532332143, "net_pnl": 0.390481931453294, "pnl_pct": 3.733411435774908, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2025-12-23 14:00:00", "exit_time": "2025-12-24 06:00:00", "entry_price": 122.74134, "exit_price": 120.83976979005, "net_pnl": -0.18347654051015386, "pnl_pct": -1.7477007499999957, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2026-01-07 16:00:00", "exit_time": "2026-01-08 12:00:00", "entry_price": 135.76784999999998, "exit_price": 133.664466583875, "net_pnl": -0.18315587842269607, "pnl_pct": -1.7477007499999884, "exit_reason": "STOP_LOSS", "confidence": 78.0}, {"strategy": "Mean Reversion", "entry_time": "2026-01-20 06:00:00", "exit_time": "2026-01-20 08:00:00", "entry_price": 131.29561499999997, "exit_price": 129.26151768461247, "net_pnl": -0.182835776756611, "pnl_pct": -1.7477007499999992, "exit_reason": "STOP_LOSS", "confidence": 82.0}, {"strategy": "Mean Reversion", "entry_time": "2026-01-20 08:00:00", "exit_time": "2026-01-20 16:00:00", "entry_price": 129.15454499999998, "exit_price": 127.15361821158749, "net_pnl": -0.18251623453244667, "pnl_pct": -1.74770075, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2026-02-09 09:00:00", "exit_time": "2026-02-09 18:00:00", "entry_price": 84.372165, "exit_price": 88.49140644857142, "net_pnl": 0.48761181642656637, "pnl_pct": 4.677345753925905, "exit_reason": "TAKE_PROFIT", "confidence": 89.0}, {"strategy": "Mean Reversion", "entry_time": "2026-02-11 16:00:00", "exit_time": "2026-02-12 16:00:00", "entry_price": 78.77936999999999, "exit_price": 78.81872029531499, "net_pnl": -0.01572106285301955, "pnl_pct": -0.15009994999999582, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2026-02-17 14:00:00", "exit_time": "2026-02-18 14:00:00", "entry_price": 83.30163, "exit_price": 81.69033672026788, "net_pnl": -0.22330341924416391, "pnl_pct": -2.1323535283191837, "exit_reason": "STOP_LOSS", "confidence": 80.0}, {"strategy": "Mean Reversion", "entry_time": "2026-02-18 18:00:00", "exit_time": "2026-02-19 13:00:00", "entry_price": 81.32064, "exit_price": 79.81105147580357, "net_pnl": -0.21469011346406952, "pnl_pct": -2.054484833951423, "exit_reason": "STOP_LOSS", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2026-02-27 14:00:00", "exit_time": "2026-02-27 22:00:00", "entry_price": 82.431195, "exit_price": 80.71319410741071, "net_pnl": -0.23798340739771873, "pnl_pct": -2.2820793532068757, "exit_reason": "STOP_LOSS", "confidence": 77.0}, {"strategy": "Mean Reversion", "entry_time": "2026-03-01 20:00:00", "exit_time": "2026-03-02 01:00:00", "entry_price": 82.02099, "exit_price": 85.78354998267857, "net_pnl": 0.45600337028030136, "pnl_pct": 4.38272622982957, "exit_reason": "TAKE_PROFIT", "confidence": 90.0}, {"strategy": "Mean Reversion", "entry_time": "2026-03-07 19:00:00", "exit_time": "2026-03-08 13:00:00", "entry_price": 82.571265, "exit_price": 81.2920296769875, "net_pnl": -0.1826375266234413, "pnl_pct": -1.7477007500000006, "exit_reason": "STOP_LOSS", "confidence": 90.0}]};
+
+// ============================================================
+// UTILS
+// ============================================================
+const fmt = (v, d=2) => typeof v === 'number' ? v.toFixed(d) : v || 'N/A';
+const pnlClass = v => v >= 0 ? 'pnl-pos' : 'pnl-neg';
+
+const COLORS = {
+  green: '#00b894', red: '#e17055', yellow: '#fdcb6e', blue: '#74b9ff',
+  purple: '#6c5ce7', pink: '#fd79a8', teal: '#00cec9', orange: '#e17055',
+  palette: ['#6c5ce7','#00b894','#74b9ff','#fdcb6e','#e17055','#fd79a8','#00cec9','#a29bfe']
+};
+
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { labels: { color: '#9ea2b8' } } },
+  scales: {
+    x: { ticks: { color: '#9ea2b8' }, grid: { color: '#2d3045' } },
+    y: { ticks: { color: '#9ea2b8' }, grid: { color: '#2d3045' } }
+  }
+};
+
+function makeCard(label, value, sub) {
+  const d = document.createElement('div');
+  d.className = 'card';
+  d.innerHTML = `<div class="card-label">${label}</div><div class="card-value">${value}</div>${sub ? `<div class="card-sub">${sub}</div>` : ''}`;
+  return d;
+}
+
+// ============================================================
+// SCORE BANNER
+// ============================================================
+(function initScore() {
+  const s = D.score;
+  document.getElementById('scoreNum').textContent = Math.round(s.pct);
+  const vb = document.getElementById('verdictBadge');
+  vb.textContent = s.verdict;
+  vb.className = 'verdict ' + s.verdict_class;
+
+  // Ring chart
+  const ctx = document.getElementById('scoreRing').getContext('2d');
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      datasets: [{ data: [s.pct, 100 - s.pct], backgroundColor: [
+        s.pct >= 80 ? COLORS.green : s.pct >= 60 ? COLORS.yellow : COLORS.red,
+        '#242736'
+      ], borderWidth: 0 }]
+    },
+    options: { cutout: '78%', plugins: { tooltip: { enabled: false }, legend: { display: false } }, responsive: true, maintainAspectRatio: true }
+  });
+
+  // Checks
+  const wrap = document.getElementById('checksWrap');
+  s.checks.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'check ' + c[1];
+    el.textContent = c[0] + ': ' + c[2];
+    wrap.appendChild(el);
+  });
+})();
+
+// ============================================================
+// TAB SWITCHING
+// ============================================================
+const tabs = document.querySelectorAll('.tab');
+const contents = document.querySelectorAll('.tab-content');
+const initialized = {};
+
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.remove('active'));
+    contents.forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    const id = 'tab-' + tab.dataset.tab;
+    document.getElementById(id).classList.add('active');
+    if (!initialized[tab.dataset.tab]) {
+      initialized[tab.dataset.tab] = true;
+      initTab(tab.dataset.tab);
+    }
+  });
+});
+// Init first tab
+initialized['monte-carlo'] = true;
+initTab('monte-carlo');
+
+function initTab(name) {
+  switch(name) {
+    case 'monte-carlo': initMonteCarlo(); break;
+    case 'walk-forward': initWalkForward(); break;
+    case 'risk': initRisk(); break;
+    case 'regime': initRegime(); break;
+    case 'strategy': initStrategy(); break;
+    case 'trades': initTrades(); break;
+  }
+}
+
+// ============================================================
+// MONTE CARLO TAB
+// ============================================================
+function initMonteCarlo() {
+  const mc = D.monte_carlo;
+  if (!mc || Object.keys(mc).length === 0) return;
+  const wrap = document.getElementById('mcCards');
+  wrap.appendChild(makeCard('Original PnL', fmt(mc.original_pnl) + '%'));
+  wrap.appendChild(makeCard('Original Sharpe', fmt(mc.original_sharpe)));
+  wrap.appendChild(makeCard('Simulations', mc.n_simulations || 'N/A'));
+  const sig = mc.is_significant_95;
+  wrap.appendChild(makeCard('Significant (95%)', sig ? 'YES' : 'NO', sig ? '' : 'Not significant'));
+
+  // Gauge
+  const pv = mc.p_value_pnl || 1;
+  const gauge = document.getElementById('mcGauge');
+  const pct = Math.max(0, Math.min(100, (1 - pv) * 100));
+  gauge.style.width = pct + '%';
+  gauge.style.background = pv < 0.05 ? COLORS.green : pv < 0.10 ? COLORS.yellow : COLORS.red;
+  document.getElementById('mcPval').innerHTML = `p = ${fmt(pv, 4)} <span class="badge ${pv < 0.05 ? 'badge-green' : pv < 0.10 ? 'badge-yellow' : 'badge-red'}">${pv < 0.05 ? 'Significant' : pv < 0.10 ? 'Marginal' : 'Not Significant'}</span>`;
+
+  // Stats grid
+  const stats = document.getElementById('mcStats');
+  stats.appendChild(makeCard('PnL Percentile', fmt(mc.pnl_percentile, 1) + '%'));
+  stats.appendChild(makeCard('Sharpe Percentile', fmt(mc.sharpe_percentile, 1) + '%'));
+  stats.appendChild(makeCard('Z-Score', fmt(mc.z_score)));
+  stats.appendChild(makeCard('Mean Sim PnL', fmt(mc.mean_simulated_pnl)));
+  stats.appendChild(makeCard('p-value Sharpe', fmt(mc.p_value_sharpe, 4)));
+  stats.appendChild(makeCard('Significant (99%)', mc.is_significant_99 ? 'YES' : 'NO'));
+}
+
+// ============================================================
+// WALK-FORWARD TAB
+// ============================================================
+function initWalkForward() {
+  const wf = D.walk_forward;
+  if (!wf || Object.keys(wf).length === 0) return;
+
+  const wrap = document.getElementById('wfCards');
+  wrap.appendChild(makeCard('Overall OOS PnL', fmt(wf.overall_pnl) + '%'));
+  wrap.appendChild(makeCard('Overall Sharpe', fmt(wf.overall_sharpe)));
+  wrap.appendChild(makeCard('Consistency', fmt(wf.consistency_score, 0) + '%', `${wf.profitable_windows}/${wf.total_windows} profitable`));
+  wrap.appendChild(makeCard('Degradation Ratio', fmt(wf.degradation_ratio), wf.degradation_ratio > 0.5 ? 'Acceptable' : 'High degradation'));
+  wrap.appendChild(makeCard('Best Window', fmt(wf.best_window_pnl) + '%'));
+  wrap.appendChild(makeCard('Worst Window', fmt(wf.worst_window_pnl) + '%'));
+
+  const windows = wf.windows || [];
+  if (windows.length === 0) return;
+
+  const labels = windows.map(w => 'W' + w.window_id);
+  const trainPnl = windows.map(w => w.train_pnl);
+  const testPnl = windows.map(w => w.test_pnl);
+
+  new Chart(document.getElementById('wfBarChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Train PnL %', data: trainPnl, backgroundColor: COLORS.blue + '80' },
+        { label: 'Test PnL %', data: testPnl, backgroundColor: testPnl.map(v => v >= 0 ? COLORS.green + '80' : COLORS.red + '80') }
+      ]
+    },
+    options: { ...chartDefaults, plugins: { ...chartDefaults.plugins, legend: { labels: { color: '#9ea2b8' } } } }
+  });
+
+  // Cumulative OOS equity
+  let cum = 0;
+  const cumData = windows.map(w => { cum += w.test_pnl; return cum; });
+  new Chart(document.getElementById('wfEquityChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{ label: 'Cumulative OOS PnL %', data: cumData, borderColor: COLORS.green, backgroundColor: COLORS.green + '20', fill: true, tension: 0.3 }]
+    },
+    options: chartDefaults
+  });
+}
+
+// ============================================================
+// RISK TAB
+// ============================================================
+function initRisk() {
+  const r = D.risk_metrics;
+  if (!r || Object.keys(r).length === 0) return;
+
+  const wrap = document.getElementById('riskCards');
+  wrap.appendChild(makeCard('VaR (95%)', fmt(r.var_95) + '%', 'Value at Risk'));
+  wrap.appendChild(makeCard('CVaR (95%)', fmt(r.cvar_95) + '%', 'Conditional VaR'));
+  wrap.appendChild(makeCard('VaR (99%)', fmt(r.var_99) + '%'));
+  wrap.appendChild(makeCard('CVaR (99%)', fmt(r.cvar_99) + '%'));
+  wrap.appendChild(makeCard('Max Drawdown', fmt(r.max_drawdown) + '%', `Avg: ${fmt(r.avg_drawdown)}%`));
+  wrap.appendChild(makeCard('Max DD Duration', r.max_drawdown_duration + ' periods'));
+  wrap.appendChild(makeCard('Sortino Ratio', fmt(r.sortino_ratio)));
+  wrap.appendChild(makeCard('Calmar Ratio', fmt(r.calmar_ratio)));
+  wrap.appendChild(makeCard('Omega Ratio', fmt(r.omega_ratio)));
+  wrap.appendChild(makeCard('Kelly Fraction', fmt(r.kelly_fraction), `Optimal: ${fmt(r.optimal_position_pct)}%`));
+
+  const metrics = ['Sortino', 'Calmar', 'Omega'];
+  const values = [r.sortino_ratio || 0, r.calmar_ratio || 0, r.omega_ratio || 0];
+  new Chart(document.getElementById('riskBarChart'), {
+    type: 'bar',
+    data: {
+      labels: metrics,
+      datasets: [{ label: 'Ratio', data: values, backgroundColor: [COLORS.purple, COLORS.blue, COLORS.teal] }]
+    },
+    options: { ...chartDefaults, indexAxis: 'y', plugins: { ...chartDefaults.plugins, legend: { display: false } } }
+  });
+}
+
+// ============================================================
+// REGIME TAB
+// ============================================================
+function initRegime() {
+  const ra = D.regime_analysis;
+  if (!ra || Object.keys(ra).length === 0) return;
+
+  const wrap = document.getElementById('regimeCards');
+  wrap.appendChild(makeCard('Best Regime', ra.best_regime || 'N/A'));
+  wrap.appendChild(makeCard('Worst Regime', ra.worst_regime || 'N/A'));
+  wrap.appendChild(makeCard('Regimes Seen', ra.total_regimes_seen || 0));
+
+  const bd = ra.regime_breakdown || {};
+  const regimes = Object.keys(bd);
+  const pnls = regimes.map(r => bd[r].total_pnl || 0);
+
+  new Chart(document.getElementById('regimeBarChart'), {
+    type: 'bar',
+    data: {
+      labels: regimes.map(r => r.replace(/_/g, ' ')),
+      datasets: [{ label: 'Total PnL %', data: pnls, backgroundColor: pnls.map(v => v >= 0 ? COLORS.green + '80' : COLORS.red + '80') }]
+    },
+    options: { ...chartDefaults, plugins: { ...chartDefaults.plugins, legend: { display: false } } }
+  });
+
+  // Table
+  const tbody = document.querySelector('#regimeTable tbody');
+  regimes.forEach(r => {
+    const d = bd[r];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.replace(/_/g, ' ')}</td><td>${d.trades}</td><td class="${pnlClass(d.total_pnl)}">${fmt(d.total_pnl)}%</td><td>${fmt(d.win_rate, 1)}%</td><td class="${pnlClass(d.avg_pnl)}">${fmt(d.avg_pnl)}%</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ============================================================
+// STRATEGY TAB
+// ============================================================
+function initStrategy() {
+  const sb = D.strategy_breakdown;
+  const strats = Object.keys(sb);
+
+  const wrap = document.getElementById('stratCards');
+  strats.forEach(s => {
+    const d = sb[s];
+    wrap.appendChild(makeCard(s, fmt(d.total_pnl) + '%', `${d.trades} trades | WR: ${d.win_rate}%`));
+  });
+
+  new Chart(document.getElementById('stratDoughnut'), {
+    type: 'doughnut',
+    data: {
+      labels: strats,
+      datasets: [{ data: strats.map(s => sb[s].trades), backgroundColor: COLORS.palette.slice(0, strats.length) }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#9ea2b8' } } } }
+  });
+
+  const er = D.exit_reasons;
+  const reasons = Object.keys(er);
+  new Chart(document.getElementById('exitBarChart'), {
+    type: 'bar',
+    data: {
+      labels: reasons.map(r => r.replace(/_/g, ' ')),
+      datasets: [{ label: 'Count', data: reasons.map(r => er[r]), backgroundColor: COLORS.palette.slice(0, reasons.length) }]
+    },
+    options: { ...chartDefaults, plugins: { ...chartDefaults.plugins, legend: { display: false } } }
+  });
+
+  new Chart(document.getElementById('cumPnlChart'), {
+    type: 'line',
+    data: {
+      labels: D.cumulative_pnl.map((_, i) => i + 1),
+      datasets: [{ label: 'Cumulative PnL %', data: D.cumulative_pnl, borderColor: COLORS.green, backgroundColor: COLORS.green + '15', fill: true, tension: 0.3, pointRadius: 2 }]
+    },
+    options: chartDefaults
+  });
+}
+
+// ============================================================
+// TRADES TAB (sortable)
+// ============================================================
+function initTrades() {
+  const tbody = document.querySelector('#tradeTable tbody');
+  let sortCol = 'entry_time';
+  let sortAsc = false;
+
+  function render(trades) {
+    tbody.innerHTML = '';
+    trades.forEach(t => {
+      const tr = document.createElement('tr');
+      const np = typeof t.net_pnl === 'number' ? t.net_pnl : 0;
+      const pp = typeof t.pnl_pct === 'number' ? t.pnl_pct : 0;
+      tr.innerHTML = `<td>${t.strategy}</td><td>${t.entry_time}</td><td>${t.exit_time}</td><td>${fmt(t.entry_price, 4)}</td><td>${fmt(t.exit_price, 4)}</td><td class="${pnlClass(np)}">${fmt(np, 4)}</td><td class="${pnlClass(pp)}">${fmt(pp, 2)}%</td><td>${t.exit_reason}</td><td>${fmt(t.confidence, 0)}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function sort(col) {
+    if (sortCol === col) sortAsc = !sortAsc;
+    else { sortCol = col; sortAsc = true; }
+    const sorted = [...D.trades].sort((a, b) => {
+      let va = a[col], vb = b[col];
+      if (typeof va === 'number' && typeof vb === 'number') return sortAsc ? va - vb : vb - va;
+      va = String(va); vb = String(vb);
+      return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    });
+    render(sorted);
+  }
+
+  document.querySelectorAll('#tradeTable th').forEach(th => {
+    th.addEventListener('click', () => sort(th.dataset.col));
+  });
+
+  render(D.trades);
+}
+</script>
+</body>
+</html>
